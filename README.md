@@ -1,176 +1,62 @@
-Swiggy-Delivery-Time-Prediction
-==============================
+# Swiggy delivery time prediction
 
-Builld ml project that predicts food delivery time in minutes.
+Estimate delivery time in minutes using traffic, weather, distance and rider features. This independent project uses the actual pickup timestamp, so it can produce an estimate after pickup. Predicting at checkout would require a different feature set.
 
-Project Organization
-# 🛵 Swiggy Delivery Time Prediction
+[Feature engineering](src/data/data_cleaning.py) · [Model training](src/models/train.py) · [MLflow evaluation](src/models/evaluation.py) · [FastAPI service](app.py)
 
-An end-to-end Machine Learning pipeline that predicts food delivery time (in minutes) based on delivery partner details, vehicle type, weather conditions, traffic, and restaurant-to-customer distance.
+## Check the evaluation math
 
-This project follows real-world **MLOps practices** — from data cleaning and experimentation to CI-tested, production-ready deployment.
+Run these commands from the project root in a Python 3.12 virtual environment. The [tests](test_evaluate_local.py) fit a small regression model on synthetic data, then verify error calculations, constant targets and insufficient test data. No cloud account or delivery records are required.
 
----
-
-## 📌 Business Problem
-
-In the competitive food delivery market, accurate delivery time predictions (ETAs) are critical for:
-
-- **Customer Satisfaction** – Reliable ETAs reduce wait-time uncertainty and build trust.
-- **Operational Efficiency** – Better route planning and driver allocation.
-- **Cost Optimization** – Reduced fuel costs, fewer delay-related compensations, and lower customer support load.
-- **Strategic Planning** – Identifying demand peaks and high-traffic zones for smarter resource allocation.
-
-**Goal:** Build a regression model that accurately predicts delivery time from order placement to delivery completion.
-
----
-
-## 🔄 Project Workflow
-
-```
-swiggy.csv → Data Cleaning → swiggy_cleaned.csv → Train/Test Split
-      → Preprocessing → Model Training → Evaluation
-      → Model Registry → FastAPI → CI/CD (GitHub Actions)
-```
-
-1. **Data Cleaning** – Handling missing values, inconsistent formats, and outliers in raw delivery data.
-2. **Exploratory Data Analysis (EDA)** – Understanding relationships between distance, weather, traffic, and delivery time.
-3. **Imputation & Baseline Model** – Systematic missing value handling and a baseline benchmark model.
-4. **Experimentation** – Multiple models trained and tuned (Random Forest, LightGBM), combined into a Stacking Regressor with Linear Regression as the meta-model.
-5. **Experiment Tracking** – All runs logged with **MLflow**, hosted on **DagsHub**, tracking MAE, R², cross-validation scores, model signatures, and input examples.
-6. **DVC Pipeline** – Reproducible, versioned pipeline (data → preprocessing → training → evaluation → registry) with remote storage on **AWS S3**.
-7. **Model Registry** – Models promoted from *staging* to *production* based on MAE performance thresholds.
-8. **Deployment** – Real-time predictions served via a **FastAPI** service.
-9. **CI/CD** – Automated model testing and promotion pipeline using **GitHub Actions**; models are validated against a max error threshold before being promoted to production.
-
----
-
-## 🏗️ Project Architecture
-
-```
-Original Data → Cleaned Data → Train/Test Split
-      ↓
-Preprocessing (DVC tracked)
-      ↓
-Model Training → Evaluation (MAE, R², CV)
-      ↓
-Model Registry → Promote to Production
-      ↓
-FastAPI (Serving) → CI Testing (GitHub Actions)
-```
-
----
-
-## 🛠️ Tech Stack
-
-| Category | Tools |
-|---|---|
-| Language | Python |
-| Data Handling | Pandas, NumPy |
-| Modeling | Scikit-learn, LightGBM |
-| Experiment Tracking | MLflow, DagsHub |
-| Pipeline & Versioning | DVC |
-| Cloud Storage | AWS S3 |
-| Deployment | FastAPI, Docker |
-| CI/CD | GitHub Actions |
-
----
-
-## 📂 Project Structure
-
-```
-├── data/                  # Raw and processed data (DVC tracked)
-├── src/                   # Source code (cleaning, preprocessing, training, evaluation)
-├── models/                # Trained model artifacts
-├── app.py                 # FastAPI application for serving predictions
-├── dvc.yaml                # DVC pipeline stages
-├── dvc.lock                 # DVC pipeline lock file
-├── params.yaml             # Model & pipeline configuration
-├── requirements.txt         # Project dependencies
-├── Dockerfile               # Containerization setup
-├── .github/workflows/       # CI/CD pipeline (GitHub Actions)
-├── tests/                  # Model & pipeline tests
-└── README.md
-```
-
----
-
-## ⚙️ Setup & Installation
-
-### 1. Clone the repository
 ```bash
-git clone https://github.com/saurav3k2/Swiggy-Delivery-Time-Prediction.git
-cd Swiggy-Delivery-Time-Prediction
+python -m pip install "pandas>=2.2,<3" scikit-learn==1.5.2 joblib
+python -m unittest -v test_evaluate_local
 ```
 
-### 2. Create a virtual environment & install dependencies
+## Train and evaluate locally
+
+Place an authorized copy of the dataset at `data/raw/swiggy.csv` with the original field names, including `Time_taken(min)`. If you have access to the DVC remote, you can restore the tracked dataset instead.
+
 ```bash
-python -m venv venv
-source venv/bin/activate   # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt "pandas>=2.2,<3" PyYAML
+dvc repro train
+python evaluate_local.py
 ```
 
-### 3. Pull data & models via DVC
+The [local evaluator](evaluate_local.py) compares the fitted model against a constant estimate computed from the training median. It reads the transformed train and test splits under `data/processed/` and the matching `models/model.joblib`. Use only trusted artifacts from the same run.
+
+| Output | Interpretation |
+| --- | --- |
+| `mae_minutes` | Mean absolute prediction error on the test split |
+| `training_median_mae_minutes` | Error from always predicting the training median |
+| `mae_improvement_minutes` | Baseline error minus model error. A positive value favors the model. |
+| `r2` | Test R², or null for constant targets |
+| `test_rows` | Number of scored orders after preprocessing |
+
+## Modeling decisions
+
+1. The [DVC pipeline](dvc.yaml) cleans delivery records, computes pickup delays and calculates straight-line distance. [Parameters](params.yaml) reserve 25% of rows for testing.
+2. The [preprocessor](src/features/data_preprocessing.py) fits numeric scaling and categorical encoders on training data.
+3. Five-fold stacking combines Random Forest and LightGBM predictions with linear regression. A target transformer maps predictions back to minutes.
+4. The remote evaluation and registration stages write to DagsHub. Registration puts a version in Staging. The API requests Production, which requires a separate promotion.
+
+## Serving
+
+Use a separate environment with [serving dependencies](requirements-dockers.txt), a matching `models/preprocessor.joblib`, `run_information.json` and access to the Production model. Configure the DagsHub destination in [app.py](app.py) and provide authentication through the environment.
+
 ```bash
-dvc pull
+python -m pip install -r requirements-dockers.txt
+python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-### 4. Reproduce the pipeline
-```bash
-dvc repro
-```
+Open [the interactive API](http://127.0.0.1:8000/docs) for the full request schema. Send one order to `POST /predict` using the original spelling `Time_Orderd`. The response is a numeric delivery time estimate.
 
-### 5. Run the FastAPI app locally
-```bash
-uvicorn app:app --reload
-```
+## Limitations
 
-### 6. Run with Docker
-```bash
-docker build -t swiggy-delivery-time .
-docker run -p 8000:8000 swiggy-delivery-time
-```
+The current cleaning rules can exclude orders placed during the midnight hour and distances of 25 km or more. Report the scored sample size alongside each metric. To test future performance, use a chronological holdout and refit preprocessing inside each validation fold.
 
----
+## License and attribution
 
-## 📊 Model Evaluation
+The original README identifies the project as MIT licensed. The [license file](LICENSE) is empty. Confirm the terms with the author before reuse.
 
-Models were evaluated using:
-- **MAE (Mean Absolute Error)**
-- **R² Score**
-- **Cross-Validation Score**
-
-The best-performing model (Stacking Regressor) was registered and promoted to production after passing the CI test suite's error-threshold validation.
-
----
-
-## 🔁 CI/CD Pipeline
-
-The GitHub Actions workflow automatically:
-1. Loads the registered model.
-2. Runs it against the test dataset.
-3. Validates performance (MAE) against a maximum error threshold.
-4. Promotes the model to **Production** if it passes, or fails the build if it doesn't.
-
----
-
-## 🚀 Future Improvements
-
-- Add a monitoring dashboard for live model performance tracking.
-- Incorporate real-time traffic/weather APIs for live predictions.
-- Expand hyperparameter tuning with automated search (Optuna).
-- Add a lightweight frontend for demo purposes.
-
----
-
-## 🤝 Contributing
-
-Contributions, issues, and feature requests are welcome. Feel free to check the [issues page](https://github.com/saurav3k2/Swiggy-Delivery-Time-Prediction/issues).
-
----
-
-## 📄 License
-
-This project is open source and available under the [MIT License](LICENSE).
-
-<p><small>Project based on the <a target="_blank" href="https://drivendata.github.io/cookiecutter-data-science/">cookiecutter data science project template</a>. #cookiecutterdatascience</small></p>
+Project structure adapted from [Cookiecutter Data Science](https://github.com/drivendataorg/cookiecutter-data-science).
