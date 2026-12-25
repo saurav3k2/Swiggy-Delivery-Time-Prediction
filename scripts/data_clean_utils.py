@@ -141,7 +141,7 @@ def extract_datetime_features(ser):
 def time_of_day(ser):
 
     return(
-        pd.cut(ser,bins=[0,6,12,17,20,24],right=True,
+        pd.cut(ser, bins=[0, 6, 12, 17, 20, 24], right=True, include_lowest=True,
                labels=["after_midnight","morning","afternoon","evening","night"])
     )
 

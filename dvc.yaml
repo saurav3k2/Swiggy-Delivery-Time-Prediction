@@ -50,6 +50,9 @@ stages:
     - data/processed/train_trans.csv
     - data/processed/test_trans.csv
     - models/model.joblib
+    - models/preprocessor.joblib
+    - models/stacking_regressor.joblib
+    - models/power_transformer.joblib
     outs:
     - run_information.json:
         cache: false
