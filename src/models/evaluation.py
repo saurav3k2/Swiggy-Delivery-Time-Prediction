@@ -50,7 +50,8 @@ def load_data(data_path: Path) -> pd.DataFrame:
         df = pd.read_csv(data_path)
     
     except FileNotFoundError:
-        logger.error("The file to load does not exist")
+        logger.error("Missing input file: %s", data_path)
+        raise
     
     return df
 
@@ -144,7 +145,11 @@ if __name__ == "__main__":
         mlflow.log_metric("test_mae",test_mae)
         mlflow.log_metric("train_r2",train_r2)
         mlflow.log_metric("test_r2",test_r2)
-        mlflow.log_metric("mean_cv_score",-(cv_scores.mean()))
+        mlflow.log_metric("mean_cv_score", mean_cv_score)
+        # Compare with a constant fitted only on the training targets.
+        baseline_mae = mean_absolute_error(y_test, [y_train.median()] * len(y_test))
+        mlflow.log_metric("median_baseline_mae", baseline_mae)
+        mlflow.log_metric("mae_improvement_minutes", baseline_mae - test_mae)
 
         # log individual cv scores
         mlflow.log_metrics({f"CV {num}": score for num, score in enumerate(-cv_scores)})
@@ -158,11 +163,11 @@ if __name__ == "__main__":
         mlflow.log_input(dataset=test_data_input,context="validation")
         
         # model signature
-        model_signature = mlflow.models.infer_signature(model_input=X_train.sample(20,random_state=42),
-                                    model_output=model.predict(X_train.sample(20,random_state=42)))
+        model_signature = mlflow.models.infer_signature(model_input=X_train.sample(min(20, len(X_train)), random_state=42),
+                                    model_output=model.predict(X_train.sample(min(20, len(X_train)), random_state=42)))
         
         # log the final model
-        logged_model = mlflow.sklearn.log_model(model, name=model_name, signature=model_signature)
+        logged_model = mlflow.sklearn.log_model(model, artifact_path=model_name, signature=model_signature)
         
         # log stacking regressor
         mlflow.log_artifact(root_path / "models" / "stacking_regressor.joblib")

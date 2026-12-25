@@ -34,7 +34,8 @@ def load_data(data_path: Path) -> pd.DataFrame:
         df = pd.read_csv(data_path)
     
     except FileNotFoundError:
-        logger.error("The file to load does not exist")
+        logger.error("Missing input file: %s", data_path)
+        raise
     
     return df
 

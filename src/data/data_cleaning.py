@@ -37,7 +37,8 @@ def load_data(data_path: Path) -> pd.DataFrame:
         df = pd.read_csv(data_path)
     
     except FileNotFoundError:
-        logger.error("The file to load does not exist")
+        logger.error("Missing input file: %s", data_path)
+        raise
     
     return df
 
@@ -168,7 +169,7 @@ def extract_datetime_features(ser: pd.Series) -> pd.DataFrame:
 def time_of_day(ser: pd.Series):
 
     return(
-        pd.cut(ser,bins=[0,6,12,17,20,24],right=True,
+        pd.cut(ser, bins=[0, 6, 12, 17, 20, 24], right=True, include_lowest=True,
                labels=["after_midnight","morning","afternoon","evening","night"])
     )
 

@@ -4,6 +4,7 @@ Data_Preparation:
 
 Train:
   Random_Forest:
+    random_state: 33
     n_estimators: 394
     criterion: 'squared_error'
     max_depth: 30
@@ -15,6 +16,7 @@ Train:
     n_jobs: -1
   
   LightGBM:
+    random_state: 33
     n_estimators: 54
     max_depth: 28
     learning_rate: 0.39843399662939105
